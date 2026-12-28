@@ -1,6 +1,6 @@
-# Beyond the Ticker — SEC gateway (phase 0.7)
+# Beyond the Ticker — SEC gateway (phase 0.8)
 
-This stage adds an offline annual financial-data parser to the existing persistent coordinator. Live requests are disabled by default; the new authenticated financial endpoint requires an explicit runtime switch. Private MCP protocol added; OAuth and ChatGPT interoperability pending. No real credentials are committed.
+This stage adds an offline annual financial-data parser to the existing persistent coordinator. Live requests are disabled by default; the new authenticated financial endpoint requires an explicit runtime switch. Private MCP protocol and owner-only OAuth integration added; live interoperability pending. No real credentials are committed.
 
 ## Cloudflare Workers
 
@@ -26,3 +26,5 @@ See [financial parser scope and test details](docs/sec-financials.md). Financial
 See [gated SEC gateway](docs/sec-gateway.md). Leave SEC_LIVE_ENABLED unset until deployment and security checks pass.
 
 See [private MCP protocol](docs/mcp-protocol.md). Live SEC access remains disabled.
+
+See [OAuth setup and verification](docs/oauth.md). Keep SEC_LIVE_ENABLED unset. GitHub OAuth credentials must be configured privately in production runtime secrets.
