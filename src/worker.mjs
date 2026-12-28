@@ -22,7 +22,7 @@ const worker = {
     if (!['/health','/status','/financials','/mcp'].includes(path)) return json({error:'Not found'},404);
     if (path === '/mcp' && !validOrigin(request)) return json({error:'Forbidden origin'},403);
     if (path !== '/mcp' && request.method !== 'GET') return json({error:'Method not allowed'},405,{allow:'GET'});
-    if (path === '/health') return json({service:'beyond-the-ticker-sec', version:'0.8.0-oauth', configured:validKey(env.MCP_API_KEY) && validAgent(env.SEC_USER_AGENT), coordinator_bound:!!env.SEC_COORDINATOR, mcp_enabled:true, sec_enabled:enabled(env)&&!!env.SEC_COORDINATOR});
+    if (path === '/health') return json({service:'beyond-the-ticker-sec', version:'0.9.0-access', configured:validKey(env.MCP_API_KEY) && validAgent(env.SEC_USER_AGENT), coordinator_bound:!!env.SEC_COORDINATOR, mcp_enabled:true, sec_enabled:enabled(env)&&!!env.SEC_COORDINATOR});
     if (!validKey(env.MCP_API_KEY)) return json({error:'Server not configured'},503);
     if (!(await authorized(request, env.MCP_API_KEY))) return json({error:'Unauthorized'},401,{'www-authenticate':'Bearer'});
     if (path === '/mcp') {

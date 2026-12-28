@@ -83,7 +83,7 @@ export async function dispatch(msg,invoke,now=Date.now()){
  switch(msg.method){
  case 'initialize':
   if(typeof p.protocolVersion!=='string'||!object(p.capabilities)||!object(p.clientInfo)||typeof p.clientInfo.name!=='string'||typeof p.clientInfo.version!=='string')return error(id,-32602,'Invalid initialize parameters');
-  return result(id,{protocolVersion:versions.includes(p.protocolVersion)?p.protocolVersion:versions[0],capabilities:{tools:{listChanged:false}},serverInfo:{name:'beyond-the-ticker-sec',version:'0.8.0'},instructions:'Read-only SEC financial research. Use exact fiscal year end and SEC CIK. Missing figures are not zero. Respect rate limit and disabled responses; do not automatically retry.'});
+  return result(id,{protocolVersion:versions.includes(p.protocolVersion)?p.protocolVersion:versions[0],capabilities:{tools:{listChanged:false}},serverInfo:{name:'beyond-the-ticker-sec',version:'0.9.0'},instructions:'Read-only SEC financial research. Use exact fiscal year end and SEC CIK. Missing figures are not zero. Respect rate limit and disabled responses; do not automatically retry.'});
  case 'ping':return result(id,{});
  case 'tools/list':
   if(p.cursor!==undefined)return error(id,-32602,'No additional pages');

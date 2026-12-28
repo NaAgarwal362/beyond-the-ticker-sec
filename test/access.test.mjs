@@ -1,0 +1,27 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {generateKeyPair,SignJWT} from 'jose';
+import {config,owner} from '../src/access-policy.mjs';
+import {makeAccessWorker,verifyAssertion} from '../src/access-worker.mjs';
+const sample={"CF_ACCESS_TEAM_DOMAIN":"https://example.cloudflareaccess.com","CF_ACCESS_AUD":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","CF_ACCESS_EMAIL":"owner@example.invalid"};
+test("valid configuration",()=>assert.equal((()=>config(sample)?.issuer===sample.CF_ACCESS_TEAM_DOMAIN)(),true));
+test("missing fields fail closed",()=>assert.equal((()=>config({})===null&&config({...sample,CF_ACCESS_EMAIL:""})===null)(),true));
+test("untrusted key host rejected",()=>assert.equal((()=>["http://example.cloudflareaccess.com","https://example.cloudflareaccess.com.evil.invalid","https://example.cloudflareaccess.com/path","https://example.cloudflareaccess.com@evil.invalid"].every(s=>config({...sample,CF_ACCESS_TEAM_DOMAIN:s})===null))(),true));
+test("exact owner only",()=>assert.equal((()=>owner({type:"app",sub:"u",email:"OWNER@example.invalid"},config(sample))&&!owner({type:"app",sub:"u",email:"other@example.invalid"},config(sample)))(),true));
+test("service and organization tokens rejected",()=>assert.equal((()=>!owner({type:"org",sub:"u",email:sample.CF_ACCESS_EMAIL},config(sample))&&!owner({type:"app",sub:"",email:sample.CF_ACCESS_EMAIL},config(sample)))(),true));
+test("audience validated configuration",()=>assert.equal((()=>config({...sample,CF_ACCESS_AUD:"wrong"})===null)(),true));
+const origin='https://beyond-the-ticker-sec.email-navin-agarwal.workers.dev';
+const env={...sample,MCP_API_KEY:'a'.repeat(64),SEC_USER_AGENT:'Example project research@example.invalid'};
+const req=(headers={})=>new Request(origin+'/mcp',{method:'POST',headers:{accept:'application/json, text/event-stream','content-type':'application/json',...headers},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list'})});
+test('no configuration fails closed',async()=>{assert.equal((await makeAccessWorker(async()=>true).fetch(req(),{})).status,503);});
+test('raw key is not a public MCP bypass',async()=>{assert.equal((await makeAccessWorker(async()=>true).fetch(req({authorization:'Bearer '+env.MCP_API_KEY}),env)).status,401);});
+test('invalid assertion rejected before discovery',async()=>{assert.equal((await makeAccessWorker(async()=>{throw Error('invalid');}).fetch(req({'cf-access-jwt-assertion':'fake'}),env)).status,403);});
+test('verified assertion can discover tools',async()=>{const r=await makeAccessWorker(async()=>true).fetch(req({'cf-access-jwt-assertion':'mock'}),env);assert.equal(r.status,200);assert.equal((await r.json()).result.tools.length,2);});
+test('signed JWT validates signature, issuer, audience, expiration and owner',async()=>{
+ const {privateKey,publicKey}=await generateKeyPair('RS256');
+ const c=config(sample),sign=(opts={})=>new SignJWT({type:'app',email:opts.email??sample.CF_ACCESS_EMAIL}).setProtectedHeader({alg:'RS256'}).setIssuer(opts.issuer??c.issuer).setAudience(opts.aud??c.audience).setSubject('owner').setExpirationTime(opts.exp??'5m').sign(privateKey);
+ assert.equal(await verifyAssertion(await sign(),c,publicKey),true);
+ assert.equal(await verifyAssertion(await sign({email:'other@example.invalid'}),c,publicKey),false);
+ for(const opts of [{issuer:'https://wrong.cloudflareaccess.com'},{aud:'b'.repeat(64)},{exp:1}])await assert.rejects(async()=>verifyAssertion(await sign(opts),c,publicKey));
+ const bad=await generateKeyPair('RS256');await assert.rejects(async()=>verifyAssertion(await sign(),c,bad.publicKey));
+});
