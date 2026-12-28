@@ -1,6 +1,6 @@
-# Beyond the Ticker — SEC gateway (bootstrap)
+# Beyond the Ticker — SEC gateway (phase 0.4)
 
-First deployment of the educational SEC gateway. This stage tests Cloudflare hosting and private API-key authentication. It deliberately makes **zero SEC requests** and does not yet expose MCP tools. No real credentials are committed.
+This stage adds a persistent SQLite-backed request coordinator for the educational SEC gateway. It deliberately makes **zero SEC requests** and does not yet expose MCP tools. No real credentials are committed.
 
 ## Cloudflare Workers
 
@@ -11,10 +11,12 @@ Set `MCP_API_KEY` as a runtime Secret (64 randomly generated hexadecimal charact
 - GET /health: public status, shows configuration validity, never secret values.
 - GET /status: requires Authorization: Bearer header with the private key. Returns 401 for missing or incorrect credentials; 503 if the key is not configured. A successful response makes no SEC requests.
 
-Run `npm test` locally or in Cloudflare build. Fixtures contain only synthetic credentials. Five tests passed locally; Cloudflare runtime deployment is not yet verified.
+Run `npm test` locally or in Cloudflare build. Fixtures contain only synthetic credentials. See docs/sec-coordinator.md for test scope and remaining deployment verification.
 
-## Planned next stage
+## Next stage
 
 Restore the separately tested SEC financial-data gateway, with one global SQLite Durable Object, one request in flight, two-second post-request spacing, 100 attempts per UTC day, cache and backoff, before enabling any SEC access. The SEC maximum is 10 requests per second per user across machines; our application budget is deliberately lower. Never use multiple deployments to bypass these limits. Live SEC access and MCP compatibility remain unverified. Add supported OAuth for ChatGPT without exposing the API key in the URL.
 
 References: https://www.sec.gov/about/developer-resources and https://developers.cloudflare.com/workers/configuration/secrets/
+
+See [persistent coordinator details](docs/sec-coordinator.md). The previous bootstrap remains available in Git history.

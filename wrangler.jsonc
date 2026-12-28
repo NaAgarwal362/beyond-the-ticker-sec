@@ -1,1 +1,27 @@
-{"name":"beyond-the-ticker-sec","main":"src/worker.mjs","compatibility_date":"2025-11-25","workers_dev":true,"preview_urls":false,"keep_vars":true,"observability":{"enabled":false}}
+{
+  "name": "beyond-the-ticker-sec",
+  "main": "src/worker.mjs",
+  "compatibility_date": "2025-11-25",
+  "workers_dev": true,
+  "preview_urls": false,
+  "keep_vars": true,
+  "observability": {
+    "enabled": false
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "SEC_COORDINATOR",
+        "class_name": "SecCoordinator"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "SecCoordinator"
+      ]
+    }
+  ]
+}
