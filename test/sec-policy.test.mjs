@@ -1,0 +1,15 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {initialState,reserve,complete,fresh} from '../src/sec-policy.mjs';
+test("one request in flight",()=>assert.equal((()=>{let a=reserve(initialState(),10000);return a.ok&&!reserve(a.state,20000).ok&&reserve(a.state,20000).reason==='in_flight';})(),true));
+test("cooldown starts at completion",()=>assert.equal((()=>{let a=reserve(initialState(),10000),s=complete(a.state,a.id,15000,200);return !reserve(s,16999).ok&&reserve(s,17000).ok;})(),true));
+test("daily budget counts failed attempts",()=>assert.equal((()=>{let s=initialState(),now=Date.UTC(2026,0,1);for(let i=0;i<100;i++){const a=reserve(s,now);if(!a.ok)return false;s=complete(a.state,a.id,now,null);now+=2000;}return reserve(s,now).reason==='daily_limit'&&reserve(s,Date.UTC(2026,0,2)).ok;})(),true));
+test("minimum ten minute backoff",()=>assert.equal((()=>{for(const code of [403,429]){let a=reserve(initialState(),10000),s=complete(a.state,a.id,11000,code,'1');if(s.nextAt!==611000)return false;}return true;})(),true));
+test("Retry-After honored beyond minimum",()=>assert.equal((()=>{let a=reserve(initialState(),10000);return complete(a.state,a.id,11000,429,'1200').nextAt===1211000;})(),true));
+test("HTTP-date Retry-After honored",()=>assert.equal((()=>{let a=reserve(initialState(),10000);return complete(a.state,a.id,11000,503,new Date(900000).toUTCString()).nextAt===900000;})(),true));
+test("persisted reservation survives reload and midnight",()=>assert.equal((()=>{let a=reserve(initialState(),Date.UTC(2026,0,1,23,59,59));let s=JSON.parse(JSON.stringify(a.state));return reserve(s,Date.UTC(2026,0,2)).reason==='in_flight';})(),true));
+test("wrong reservation cannot release lock",()=>assert.equal((()=>{let a=reserve(initialState(),10000);try{complete(a.state,'wrong',11000,200);return false;}catch{return true;}})(),true));
+test("clock rollback fails closed",()=>assert.equal((()=>{let a=reserve(initialState(),10000);try{reserve(a.state,9999);return false;}catch{return true;}})(),true));
+test("cache expiry and future timestamp",()=>assert.equal((()=>fresh({fetchedAt:10000},3609999)&&!fresh({fetchedAt:10000},3610000)&&!fresh({fetchedAt:10000},9999))(),true));
+test("midnight preserves cooldown",()=>assert.equal((()=>{let t=Date.UTC(2026,0,2),a=reserve(initialState(),t-2000),s=complete(a.state,a.id,t-1,429);return reserve(s,t).reason==='cooldown';})(),true));
+test("corrupt state rejected",()=>assert.equal((()=>{try{reserve({...initialState(),attempts:-1},10000);return false;}catch{return true;}})(),true));
