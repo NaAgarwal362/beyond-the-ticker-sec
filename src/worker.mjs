@@ -1,4 +1,5 @@
-// Phase 0.6: gated SEC retrieval. Credentials only in runtime secrets.
+// Phase 0.7: private MCP transport. Credentials only in runtime secrets.
+import {handleMcp,validOrigin} from './mcp-http.mjs';
 import {enabled,parseQuery,validAgent} from './sec-fetch.mjs';
 export {SecCoordinator} from './durable-object.mjs';
 const encoder = new TextEncoder();
@@ -15,14 +16,24 @@ async function authorized(request, secret) {
   const signature = await crypto.subtle.sign('HMAC', key, encoder.encode(candidate));
   return crypto.subtle.verify('HMAC', key, signature, encoder.encode(secret));
 }
-export default {
+const worker = {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
-    if (!['/health','/status','/financials'].includes(path)) return json({error:'Not found'},404);
-    if (request.method !== 'GET') return json({error:'Method not allowed'},405,{allow:'GET'});
-    if (path === '/health') return json({service:'beyond-the-ticker-sec', version:'0.6.0-sec-gateway', configured:validKey(env.MCP_API_KEY) && validAgent(env.SEC_USER_AGENT), coordinator_bound:!!env.SEC_COORDINATOR, sec_enabled:enabled(env)&&!!env.SEC_COORDINATOR});
+    if (!['/health','/status','/financials','/mcp'].includes(path)) return json({error:'Not found'},404);
+    if (path === '/mcp' && !validOrigin(request)) return json({error:'Forbidden origin'},403);
+    if (path !== '/mcp' && request.method !== 'GET') return json({error:'Method not allowed'},405,{allow:'GET'});
+    if (path === '/health') return json({service:'beyond-the-ticker-sec', version:'0.7.0-mcp', configured:validKey(env.MCP_API_KEY) && validAgent(env.SEC_USER_AGENT), coordinator_bound:!!env.SEC_COORDINATOR, mcp_enabled:true, sec_enabled:enabled(env)&&!!env.SEC_COORDINATOR});
     if (!validKey(env.MCP_API_KEY)) return json({error:'Server not configured'},503);
     if (!(await authorized(request, env.MCP_API_KEY))) return json({error:'Unauthorized'},401,{'www-authenticate':'Bearer'});
+    if (path === '/mcp') {
+      return handleMcp(request,async(name,args)=>{
+        // Dispatch only to the two existing authenticated handlers, in process; never to user-supplied URLs.
+        const u=new URL(name==='sec_gateway_status'?'/status':'/financials',request.url);
+        for(const [k,v] of Object.entries(args))u.searchParams.set(k,v);
+        const r=await worker.fetch(new Request(u,{headers:{authorization:request.headers.get('authorization')}}),env);
+        return {status:r.status,body:await r.json()};
+      });
+    }
     if (path === '/financials') {
       if (!enabled(env)) return json({error:'Live SEC access disabled'},503);
       let q;
@@ -49,3 +60,5 @@ export default {
     }
   }
 };
+
+export default worker;

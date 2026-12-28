@@ -1,6 +1,6 @@
-# Beyond the Ticker — SEC gateway (phase 0.6)
+# Beyond the Ticker — SEC gateway (phase 0.7)
 
-This stage adds an offline annual financial-data parser to the existing persistent coordinator. Live requests are disabled by default; the new authenticated financial endpoint requires an explicit runtime switch. No MCP tools yet. No real credentials are committed.
+This stage adds an offline annual financial-data parser to the existing persistent coordinator. Live requests are disabled by default; the new authenticated financial endpoint requires an explicit runtime switch. Private MCP protocol added; OAuth and ChatGPT interoperability pending. No real credentials are committed.
 
 ## Cloudflare Workers
 
@@ -21,6 +21,8 @@ References: https://www.sec.gov/about/developer-resources and https://developers
 
 See [persistent coordinator details](docs/sec-coordinator.md). The previous bootstrap remains available in Git history.
 
-See [financial parser scope and test details](docs/sec-financials.md). No financial endpoint or upstream fetching is active.
+See [financial parser scope and test details](docs/sec-financials.md). Financial endpoint is implemented but disabled by default.
 
 See [gated SEC gateway](docs/sec-gateway.md). Leave SEC_LIVE_ENABLED unset until deployment and security checks pass.
+
+See [private MCP protocol](docs/mcp-protocol.md). Live SEC access remains disabled.
