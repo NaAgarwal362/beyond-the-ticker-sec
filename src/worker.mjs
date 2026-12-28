@@ -1,4 +1,4 @@
-// Phase 0.4: persistent coordinator, no SEC traffic. Credentials only in runtime secrets.
+// Phase 0.5: offline financial parser and persistent coordinator, no SEC traffic. Credentials only in runtime secrets.
 export {SecCoordinator} from './durable-object.mjs';
 const encoder = new TextEncoder();
 const validKey = key => typeof key === 'string' && /^[a-f0-9]{64}$/i.test(key);
@@ -20,7 +20,7 @@ export default {
     const path = new URL(request.url).pathname;
     if (path !== '/health' && path !== '/status') return json({error:'Not found'},404);
     if (request.method !== 'GET') return json({error:'Method not allowed'},405,{allow:'GET'});
-    if (path === '/health') return json({service:'beyond-the-ticker-sec', version:'0.4.0-coordinator', configured:validKey(env.MCP_API_KEY) && validAgent(env.SEC_USER_AGENT), coordinator_bound:!!env.SEC_COORDINATOR, sec_enabled:false});
+    if (path === '/health') return json({service:'beyond-the-ticker-sec', version:'0.5.0-financial-parser', configured:validKey(env.MCP_API_KEY) && validAgent(env.SEC_USER_AGENT), coordinator_bound:!!env.SEC_COORDINATOR, sec_enabled:false});
     if (!validKey(env.MCP_API_KEY)) return json({error:'Server not configured'},503);
     if (!(await authorized(request, env.MCP_API_KEY))) return json({error:'Unauthorized'},401,{'www-authenticate':'Bearer'});
     try {

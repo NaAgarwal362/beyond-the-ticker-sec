@@ -1,6 +1,6 @@
-# Beyond the Ticker — SEC gateway (phase 0.4)
+# Beyond the Ticker — SEC gateway (phase 0.5)
 
-This stage adds a persistent SQLite-backed request coordinator for the educational SEC gateway. It deliberately makes **zero SEC requests** and does not yet expose MCP tools. No real credentials are committed.
+This stage adds an offline annual financial-data parser to the existing persistent coordinator. It deliberately makes **zero SEC requests** and does not yet expose MCP tools. No real credentials are committed.
 
 ## Cloudflare Workers
 
@@ -20,3 +20,5 @@ Restore the separately tested SEC financial-data gateway, with one global SQLite
 References: https://www.sec.gov/about/developer-resources and https://developers.cloudflare.com/workers/configuration/secrets/
 
 See [persistent coordinator details](docs/sec-coordinator.md). The previous bootstrap remains available in Git history.
+
+See [financial parser scope and test details](docs/sec-financials.md). No financial endpoint or upstream fetching is active.
