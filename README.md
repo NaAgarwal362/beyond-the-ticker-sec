@@ -7,3 +7,6 @@ Workers Free, Node 22+, build command npm test, deploy npx wrangler deploy. Runt
 - [Financial parser](docs/sec-financials.md)
 - [SEC gateway](docs/sec-gateway.md)
 - [MCP protocol](docs/mcp-protocol.md)
+
+## Phase 0.11 candidate (not deployed)
+- [Fund holdings and filing discovery](docs/sec-nport.md): N-PORT direct holdings and separate futures notional; selected recent filing discovery; synthetic local tests. Live reconciliation and deployment are pending.
