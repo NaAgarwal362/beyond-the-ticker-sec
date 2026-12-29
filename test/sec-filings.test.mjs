@@ -37,3 +37,41 @@ test('does not attribute unrelated or multiple underlying CUSIPs to a scalar ref
  const [b]=nportSummary(refXml('<indexBasketInfo><indexName>Example Index</indexName></indexBasketInfo>').replace('<payOffProf>Long</payOffProf>','<payOffProf>Long</payOffProf><identifiers><cusip value="987654321"/></identifiers>'),q).largest_derivatives;
  assert.equal(b.reference_identifier,null);
 });
+
+const filingArgs={cik:'0001100663',form:'NPORT-P',limit:'5'};
+const archive='CIK0001100663-submissions-001.json';
+const cols=docs=>({form:docs.map(()=>filingArgs.form),accessionNumber:docs.map((_,i)=>'0002071691-26-'+String(19760+i).padStart(6,'0')),filingDate:docs.map(()=> '2026-08-25'),reportDate:docs.map(()=> '2026-06-30'),primaryDocument:docs});
+const submission=(docs,files=[])=>({cik:1100663,name:'iSHARES TRUST',filings:{recent:cols(docs),files}});
+test('N-PORT discovery accepts SEC viewer folder and raw XML document paths',()=>{
+ const r=filingSummary(submission(['xslFormNPORT-P_X01/primary_doc.xml','primary_doc.xml']),filingArgs);
+ assert.equal(r.records.length,2);assert.equal(r.invalid_matching_rows,0);
+ assert.equal(r.records[0].filing_url,'https://www.sec.gov/Archives/edgar/data/1100663/000207169126019760/xslFormNPORT-P_X01/primary_doc.xml');
+ assert.equal(nportURL({...filingArgs,accession:r.records[0].accession}),'https://www.sec.gov/Archives/edgar/data/1100663/000207169126019760/primary_doc.xml');
+});
+test('viewer paths reject absolute, traversal, encoded and URL-like documents',()=>{
+ const docs=['../bad.xml','/bad.xml','x/../bad.xml','x//bad.xml','https://evil.invalid/a','x/%2e%2e/a','x/./a','x\\bad.xml','x/primary_doc.xml?x=1'];
+ const r=filingSummary(submission(docs),filingArgs);
+ assert.equal(r.records.length,0);assert.equal(r.matching_form_rows,docs.length);assert.equal(r.invalid_matching_rows,docs.length);
+});
+test('recent empty returns same-CIK archive pointers ordered newest first',()=>{
+ const r=filingSummary(submission([],[
+ {name:archive,filingFrom:'2025-01-01',filingTo:'2025-12-31'},
+ {name:'CIK0001100663-submissions-002.json',filingFrom:'2026-01-01',filingTo:'2026-06-30'},
+ {name:'CIK0001100664-submissions-001.json',filingFrom:'2026-01-01',filingTo:'2026-06-30'},
+ {name:'../bad.json',filingFrom:'2026-01-01',filingTo:'2026-06-30'}]),filingArgs);
+ assert.equal(r.records.length,0);assert.equal(r.older_archive_count,2);assert.equal(r.older_archives[0].name,'CIK0001100663-submissions-002.json');
+});
+test('explicit archive is validated and parsed as SEC top-level columns',()=>{
+ const a=filingQuery('/filings',new URLSearchParams({...filingArgs,archive}));
+ const r=filingSummary(cols(['xslFormNPORT-P_X01/primary_doc.xml']),a);
+ assert.equal(r.source_url,'https://data.sec.gov/submissions/'+archive);assert.equal(r.archive,archive);assert.equal(r.name,null);assert.equal(r.records.length,1);
+ for(const bad of ['https://evil.invalid/foo','CIK0001100664-submissions-001.json','../'+archive,archive+'?x=1','']) assert.throws(()=>filingQuery('/filings',new URLSearchParams({...filingArgs,archive:bad})));
+ assert.throws(()=>filingQuery('/nport',new URLSearchParams({...q,archive})));
+});
+test('MCP accepts optional archive only for filings and passes validated args to existing route',async()=>{
+ const call=args=>({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'sec_recent_filings',arguments:args}});
+ let calls=0;const invoke=async(name,args)=>{calls++;assert.equal(name,'sec_recent_filings');assert.equal(args.archive,archive);return {status:200,body:{ok:true}};};
+ assert.equal((await dispatch(call({...filingArgs,archive}),invoke)).body.result.isError,false);
+ assert.equal((await dispatch(call({...filingArgs,archive:'../bad'}),invoke)).body.result.isError,true);
+ assert.equal(calls,1);
+});

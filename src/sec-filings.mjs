@@ -4,24 +4,35 @@ const cikOK=v=>typeof v==='string'&&/^\d{1,10}$/.test(v)&&!/^0+$/.test(v);
 const accessionOK=v=>typeof v==='string'&&/^\d{10}-\d{2}-\d{6}$/.test(v);
 const limitOK=v=>typeof v==='string'&&/^(?:[1-9]|[12]\d|30)$/.test(v);
 const dateOK=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&!isNaN(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
+const archiveOK=(name,cik)=>typeof name==='string'&&new RegExp('^CIK'+cik+'-submissions-[0-9]{3,6}\\.json$').test(name);
+const documentOK=doc=>typeof doc==='string'&&doc.length<=256&&doc.split('/').every(part=>/^[A-Za-z0-9_.-]+$/.test(part)&&part!=='.'&&!part.includes('..'));
 export function filingQuery(path,params){
- const fields=path==='/nport'?['cik','accession','limit']:['cik','form','limit'];
- if([...params.keys()].some(k=>!fields.includes(k))||fields.some(k=>params.getAll(k).length!==1))throw Error('Invalid filing query');
- const q=Object.fromEntries(fields.map(k=>[k,params.get(k)]));
+ const required=path==='/nport'?['cik','accession','limit']:['cik','form','limit'];
+ const allowed=path==='/nport'?required:[...required,'archive'];
+ if([...params.keys()].some(k=>!allowed.includes(k))||required.some(k=>params.getAll(k).length!==1)||params.getAll('archive').length>1)throw Error('Invalid filing query');
+ const q=Object.fromEntries(required.map(k=>[k,params.get(k)]));
  if(!cikOK(q.cik)||!limitOK(q.limit)||(path==='/nport'?!accessionOK(q.accession):!FORMS.includes(q.form)))throw Error('Invalid filing query');
- q.cik=q.cik.padStart(10,'0');return q;
+ q.cik=q.cik.padStart(10,'0');
+ if(params.has('archive')){const archive=params.get('archive');if(!archiveOK(archive,q.cik))throw Error('Invalid archive');q.archive=archive;}
+ return q;
 }
-export const filingURL=q=>'https://data.sec.gov/submissions/CIK'+q.cik+'.json';
+export const filingURL=q=>'https://data.sec.gov/submissions/'+(q.archive??('CIK'+q.cik+'.json'));
 export const nportURL=q=>'https://www.sec.gov/Archives/edgar/data/'+String(Number(q.cik))+'/'+q.accession.replaceAll('-','')+'/primary_doc.xml';
 export function filingSummary(raw,q){
- if(!raw||String(raw.cik).padStart(10,'0')!==q.cik||typeof raw.name!=='string')throw Error('Wrong filer');
- const r=raw.filings?.recent;if(!r||!Array.isArray(r.form)||!['accessionNumber','filingDate','reportDate','primaryDocument'].every(k=>Array.isArray(r[k])&&r[k].length===r.form.length))throw Error('Invalid submissions');
- const records=[];for(let i=0;i<r.form.length&&records.length<Number(q.limit);i++)if(r.form[i]===q.form){
- const accession=r.accessionNumber[i],doc=r.primaryDocument[i];
- if(!accessionOK(accession)||!dateOK(r.filingDate[i])||typeof doc!=='string'||!/^[A-Za-z0-9_.-]+$/.test(doc)||doc.includes('..'))continue;
- records.push({accession,form:q.form,filed:r.filingDate[i],report_date:dateOK(r.reportDate[i])?r.reportDate[i]:null,primary_document:doc,filing_url:'https://www.sec.gov/Archives/edgar/data/'+String(Number(q.cik))+'/'+accession.replaceAll('-','')+'/'+doc});
+ if(!raw||(!q.archive&&(String(raw.cik).padStart(10,'0')!==q.cik||typeof raw.name!=='string')))throw Error('Wrong filer');
+ // SEC archive pages contain the column arrays directly, without the registrant wrapper.
+ const r=q.archive?raw:raw.filings?.recent;
+ if(!r||!Array.isArray(r.form)||!['accessionNumber','filingDate','reportDate','primaryDocument'].every(k=>Array.isArray(r[k])&&r[k].length===r.form.length))throw Error('Invalid submissions');
+ const records=[];let matching=0,invalid=0;
+ for(let i=0;i<r.form.length;i++)if(r.form[i]===q.form){
+  matching++;
+  const accession=r.accessionNumber[i],doc=r.primaryDocument[i];
+  if(!accessionOK(accession)||!dateOK(r.filingDate[i])||!documentOK(doc)){invalid++;continue;}
+  if(records.length>=Number(q.limit))continue;
+  records.push({accession,form:q.form,filed:r.filingDate[i],report_date:dateOK(r.reportDate[i])?r.reportDate[i]:null,primary_document:doc,filing_url:'https://www.sec.gov/Archives/edgar/data/'+String(Number(q.cik))+'/'+accession.replaceAll('-','')+'/'+doc});
  }
- return {cik:q.cik,name:raw.name,form:q.form,limit:Number(q.limit),records,source_url:filingURL(q),scope:'Recent submissions only; older archives not retrieved. Trust CIK may contain multiple funds; verify N-PORT series identity.'};
+ const available=Array.isArray(raw.filings?.files)?raw.filings.files.filter(f=>archiveOK(f?.name,q.cik)&&dateOK(f.filingFrom)&&dateOK(f.filingTo)&&f.filingFrom<=f.filingTo).sort((a,b)=>b.filingTo.localeCompare(a.filingTo)):[]; 
+ return {cik:q.cik,name:q.archive?null:raw.name,form:q.form,limit:Number(q.limit),records,matching_form_rows:matching,invalid_matching_rows:invalid,archive:q.archive??null,older_archives:available.slice(0,30).map(f=>({name:f.name,filing_from:f.filingFrom,filing_to:f.filingTo})),older_archive_count:available.length,source_url:filingURL(q),scope:q.archive?'One explicitly selected SEC archive page only; no automatic follow-up requests. Verify N-PORT series identity.':'Recent submissions only; if more records are needed, select an older_archives name as archive in a separate call. Trust CIK may contain multiple funds; verify N-PORT series identity.'};
 }
 // Limited, non-validating XML reader: strict nesting, bounded nodes/depth, no DTD or external entities.
 // Keeps element local names for SEC namespace variants; rejects malformed/unsupported content.
