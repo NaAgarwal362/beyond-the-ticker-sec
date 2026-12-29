@@ -1,6 +1,6 @@
 {
   "name": "beyond-the-ticker-sec",
-  "main": "src/access-worker.mjs",
+  "main": "src/owner-oauth-worker.mjs",
   "compatibility_date": "2025-11-25",
   "workers_dev": true,
   "preview_urls": false,
@@ -13,6 +13,10 @@
       {
         "name": "SEC_COORDINATOR",
         "class_name": "SecCoordinator"
+      },
+      {
+        "name": "LOGIN_LIMITER",
+        "class_name": "LoginLimiter"
       }
     ]
   },
@@ -22,9 +26,20 @@
       "new_sqlite_classes": [
         "SecCoordinator"
       ]
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": [
+        "LoginLimiter"
+      ]
     }
   ],
   "compatibility_flags": [
     "global_fetch_strictly_public"
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "OAUTH_KV"
+    }
   ]
 }

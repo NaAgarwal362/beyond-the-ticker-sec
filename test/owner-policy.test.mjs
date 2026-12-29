@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {CLIENT,REDIRECT,SCOPE,ready,allowedClient,allowedScopes,trustedToken,advance,consentPage} from '../src/owner-policy.mjs';
+const sample={"OWNER_LOGIN_KEY":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","MCP_API_KEY":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","OAUTH_KV":{},"LOGIN_LIMITER":{}};
+test("configuration requires separate random-format keys and bindings",()=>assert.equal((()=>ready(sample)&&!ready({...sample,OWNER_LOGIN_KEY:sample.MCP_API_KEY})&&!ready({...sample,OAUTH_KV:null})&&!ready({}))(),true));
+test("client and callback exact match",()=>assert.equal((()=>allowedClient(CLIENT,REDIRECT)&&!allowedClient(CLIENT,REDIRECT+'?other=1')&&!allowedClient('https://evil.invalid/client.json',REDIRECT))(),true));
+test("only read scope accepted",()=>assert.equal((()=>allowedScopes([SCOPE,'offline_access'])&&!allowedScopes(['offline_access'])&&!allowedScopes([SCOPE,'write']))(),true));
+test("token owner client and scope required",()=>assert.equal((()=>trustedToken({props:{ownerId:'owner'},auth:{clientId:CLIENT,scope:[SCOPE]}})&&!trustedToken({props:{ownerId:'other'},auth:{clientId:CLIENT,scope:[SCOPE]}})&&!trustedToken({props:{ownerId:'owner'},auth:{clientId:CLIENT,scope:[]}}))(),true));
+test("five attempts then denied",()=>assert.equal((()=>{let s;for(let i=0;i<5;i++){const a=advance(s,1000+i);if(!a.allowed)return false;s=a.state;}return !advance(s,2000).allowed&&advance(s,601000).allowed;})(),true));
+test("clock rollback fails closed",()=>assert.equal((()=>{try{advance({start:1000,count:1,last:2000},1999);return false;}catch{return true;}})(),true));
+test("persistent state survives restart",()=>assert.equal((()=>{let s;for(let i=0;i<5;i++)s=advance(s,1000+i).state;return !advance(JSON.parse(JSON.stringify(s)),3000).allowed;})(),true));
+test("malformed state fails closed",()=>assert.equal((()=>{try{advance({start:0,count:99,last:0},1000);return false;}catch{return true;}})(),true));
+test("consent escapes untrusted client and handle",()=>assert.equal((()=>{const p=consentPage({clientName:'<script>',clientDomain:'x&y',redirectHost:'<img>',scope:['mcp:read']},'"><script>');return !p.includes('<script>')&&!p.includes('<img>')&&p.includes('&#60;script&#62;')&&p.includes('x&#38;y');})(),true));

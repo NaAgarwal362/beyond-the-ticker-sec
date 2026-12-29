@@ -1,8 +1,8 @@
-# Beyond the Ticker SEC — phase 0.9
-Educational SEC financial data MCP server hosted on Cloudflare Workers. GitHub source, Cloudflare Managed OAuth, one SQLite Durable Object for global rate limits and cache, SEC data off by default. MIT license.
+# Beyond the Ticker SEC — phase 0.10
+Educational read-only SEC MCP server on Cloudflare Workers, MIT license. GitHub source, single-Worker OAuth, durable global SEC request limiter and cache. No Zero Trust or GitHub OAuth app required. Live SEC disabled by default.
 ## Setup
-Workers Free, Node 22+, npm test as build command, npx wrangler deploy. Use runtime secrets MCP_API_KEY and SEC_USER_AGENT. See [Managed OAuth setup](docs/access-oauth.md). GitHub OAuth is retired; no GitHub OAuth credentials are required. /health reports format/configuration only, /mcp requires verified Access JWT, direct /status and /financials require bearer API key. Keep SEC_LIVE_ENABLED unset until end-to-end auth/storage and data verification pass.
-## Technical documentation
+Workers Free, Node 22+, build command npm test, deploy npx wrangler deploy. Runtime secrets MCP_API_KEY, SEC_USER_AGENT and OWNER_LOGIN_KEY. See [owner OAuth setup](docs/owner-oauth.md). /health reports presence and format, /mcp uses OAuth, /status and /financials require original bearer API key. Do not enable SEC_LIVE_ENABLED until security checks pass.
+## Technical docs
 - [Coordinator](docs/sec-coordinator.md)
 - [Financial parser](docs/sec-financials.md)
 - [SEC gateway](docs/sec-gateway.md)
