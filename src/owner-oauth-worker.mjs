@@ -24,7 +24,10 @@ async function authorize(request,env){
   if(!validAuth(a))return local('Unsupported authorization request');
   const details=await oauth.describeConsent(a),consent=await oauth.beginConsent(a);
   consent.headers.set('content-type','text/html; charset=utf-8');
-  return new Response(consentPage(details,consent.handle),{headers:protect(consent.headers)});
+  // Keep Origin available on same-origin HTML form POSTs; never send referrers cross-origin.
+  const headers=protect(consent.headers);
+  headers.set('referrer-policy','same-origin');
+  return new Response(consentPage(details,consent.handle),{headers});
  }
  if(request.method!=='POST')return local('Method not allowed',405);
  if(request.headers.get('origin')!==ORIGIN||!/^application\/x-www-form-urlencoded(?:\s*;|$)/i.test(request.headers.get('content-type')||''))return local('Invalid consent origin or content type',403);
