@@ -46,6 +46,23 @@ const descendants=(n,k)=>{const found=[];if(n){const pending=[n];while(pending.l
 const field=(n,k)=>child(n,k)?.text.trim()||null;
 const number=(n,k)=>{const s=field(n,k);if(s===null||!/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$/.test(s))return null;const v=Number(s);return Number.isFinite(v)?v:null;};
 const short=s=>typeof s==='string'?s.slice(0,180):null;
+// SEC otherRefInst reports the underlying security's identifiers as value attributes.
+// Scope the lookup to descRefInstrmnt; never mistake the contract or counterparty identifier for its reference.
+function referenceDetails(derivative){
+ const desc=child(derivative,'descRefInstrmnt'),others=descendants(desc,'otherRefInst');
+ const indexName=descendants(desc,'indexName')[0]?.text.trim()||null;
+ const indexId=descendants(desc,'indexIdentifier')[0];
+ const indexIdentifier=indexId?.attrs.value||indexId?.text.trim()||null;
+ const empty={reference_name:null,reference_identifier:null,reference_identifier_type:null,reference_cusip:null,reference_isin:null,reference_issue_title:null};
+ if(others.length>1)return empty; // A scalar cannot faithfully identify several reference securities.
+ if(others.length===1){
+  const other=others[0],ids=child(other,'identifiers');
+  const value=k=>{const n=child(ids,k);return short(n?.attrs.value?.trim()||n?.text.trim()||null);};
+  const cusip=value('cusip'),isin=value('isin');
+  return {reference_name:short(field(other,'issuerName')||field(other,'issueTitle')),reference_identifier:cusip||isin,reference_identifier_type:cusip?'CUSIP':isin?'ISIN':null,reference_cusip:cusip,reference_isin:isin,reference_issue_title:short(field(other,'issueTitle'))};
+ }
+ return {...empty,reference_name:short(indexName||descendants(desc,'name')[0]?.text.trim()),reference_identifier:short(indexIdentifier),reference_identifier_type:indexIdentifier?'INDEX':null};
+}
 export function nportSummary(xml,q){
  const root=xmlTree(xml),form=child(root,'formData'),gen=child(form,'genInfo'),fund=child(form,'fundInfo'),header=child(root,'headerData');
  const type=field(header,'submissionType');if(root.name!=='edgarSubmission'||!['NPORT-P','NPORT-P/A'].includes(type)||field(header,'isConfidential')==='true'||field(gen,'regCik')?.padStart(10,'0')!==q.cik||!/^S\d{9}$/.test(field(gen,'seriesId')||'')||!dateOK(field(gen,'repPdDate')))throw Error('Not matching public N-PORT');
@@ -55,10 +72,10 @@ export function nportSummary(xml,q){
  for(const n of all){const asset=field(n,'assetCat')||child(n,'assetConditional')?.attrs.assetCat||'UNKNOWN';const val=number(n,'valUSD'),pct=number(n,'pctVal');const info=child(n,'derivativeInfo');
   const base={name:short(field(n,'name')),title:short(field(n,'title')),cusip:short(field(n,'cusip')),asset_category:short(asset),market_value_usd:val,reported_pct_nav:pct};
   if(info){const d=info.children[0];const notional=number(d,'notionalAmt'),currency=field(d,'curCd');const side=field(d,'payOffProf');const kind=d?.attrs.derivCat||d?.name||'UNKNOWN';
-   const row={...base,kind,side,reference_name:short(descendants(d,'indexName')[0]?.text.trim()||descendants(d,'name')[0]?.text.trim()),reference_identifier:short(descendants(d,'indexIdentifier')[0]?.text.trim()),expiration:field(d,'expDate'),notional,currency};derivatives.push(row);
+   const row={...base,kind,side,...referenceDetails(d),expiration:field(d,'expDate'),notional,currency};derivatives.push(row);
    if(kind==='FUT'&&currency==='USD'&&notional!==null)futuresUSD+=Math.abs(notional);else if(kind==='FUT')missing++;else otherDerivatives++;
   }else{direct.push(base);const group=assets[asset]??={count:0,value_usd:0,missing_values:0};group.count++;if(val===null)group.missing_values++;else group.value_usd+=val;}
  }
  const sort=(a,b)=>Math.abs(b.market_value_usd??0)-Math.abs(a.market_value_usd??0);direct.sort(sort);derivatives.sort((a,b)=>Math.abs(b.notional??0)-Math.abs(a.notional??0));
- return {cik:q.cik,accession:q.accession,form:type,series_id:field(gen,'seriesId'),series_name:short(field(gen,'seriesName')),report_date:field(gen,'repPdDate'),net_assets_usd:nav,reported_cash_not_in_schedule_usd:number(fund,'cshNotRptdInCorD'),positions:all.length,direct_positions:direct.length,derivative_positions:derivatives.length,asset_categories:Object.entries(assets).map(([category,x])=>({category,...x,pct_nav:x.missing_values?null:100*x.value_usd/nav})),largest_direct_holdings:direct.slice(0,Number(q.limit)),largest_derivatives:derivatives.slice(0,Number(q.limit)),gross_disclosed_usd_futures_notional:futuresUSD,gross_disclosed_usd_futures_pct_nav:100*futuresUSD/nav,futures_missing_usd_notional:missing,other_derivative_positions:otherDerivatives,source_url:nportURL(q),limit:Number(q.limit),limitations:['Notional is separate from market value; do not add both as owned assets.','Gross USD futures notional only; foreign currency and missing values excluded. Other derivative classes listed but not exposure-aggregated.','No inferred effective leverage or collateral allocation. Cash not reported in schedule is not necessarily futures collateral. Verify series identity and report date.']};
+ return {cik:q.cik,accession:q.accession,form:type,series_id:field(gen,'seriesId'),series_name:short(field(gen,'seriesName')),report_date:field(gen,'repPdDate'),net_assets_usd:nav,reported_cash_not_in_schedule_usd:number(fund,'cshNotRptdInCorD'),positions:all.length,direct_positions:direct.length,derivative_positions:derivatives.length,asset_categories:Object.entries(assets).map(([category,x])=>({category,...x,pct_nav:x.missing_values?null:100*x.value_usd/nav})),largest_direct_holdings:direct.slice(0,Number(q.limit)),largest_derivatives:derivatives.slice(0,Number(q.limit)),gross_disclosed_usd_futures_notional:futuresUSD,gross_disclosed_usd_futures_pct_nav:100*futuresUSD/nav,futures_missing_usd_notional:missing,other_derivative_positions:otherDerivatives,source_url:nportURL(q),limit:Number(q.limit),limitations:['Futures notional is as reported at trade date, not current mark-to-market exposure; notional is separate from market value and is not an owned asset.','Gross USD futures notional only; foreign currency and missing values excluded. Other derivative classes listed but not exposure-aggregated.','No inferred effective leverage or collateral allocation. Cash not reported in schedule is not necessarily futures collateral. Verify series identity and report date.']};
 }
