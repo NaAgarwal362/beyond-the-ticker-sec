@@ -21,3 +21,6 @@ Suggested first case (verified TickerInside filing metadata, not yet parsed live
 - AOR filing: https://www.sec.gov/Archives/edgar/data/1100663/000100472626013421/
 - WisdomTree target exposure: https://www.wisdomtree.com/us/bannerads/ntsx
 - iShares fund structure: https://www.ishares.com/us/products/239756/
+
+## 2026-12-29 real-filing regression
+The NTSX filing above was parsed offline from the SEC XML viewer serialization and reconciled with the rendered filing. The first run passed nine of ten checks: the reference security CUSIPs were absent. The revised parser reads the single otherRefInst issuerName, issueTitle, and its identifiers' value attributes, returning CUSIP and ISIN separately with a typed scalar identifier. It leaves multiple otherRefInst entries unresolved rather than selecting one arbitrarily; index references remain supported. Contract CUSIP is separate from underlying reference CUSIP. Futures notional is the disclosed trade-date amount, not current mark-to-market exposure. On retest all ten benchmark checks, including all five exact CUSIPs, and 112 local unit tests passed. This does not establish live Worker runtime validation or conventional ETF coverage; draft remains unmerged.
