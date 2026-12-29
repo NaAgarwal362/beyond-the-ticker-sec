@@ -34,13 +34,14 @@ export async function readLimited(response,decoderFactory,maxBytes=MAX_BYTES){
  }catch(e){try{await reader.cancel();}catch{}throw e;}finally{reader.releaseLock();}
 }
 
-export async function retrieve(coordinator,q,agent,deps){
+export async function retrieve(coordinator,q,agent,deps,spec=null){
+ const validate=spec?.validate??validResult;
  if(!validAgent(agent))return {status:503,body:{error:'SEC user agent not configured'}};
- const key=cacheKey(q);
+ const key=spec?.key??cacheKey(q);
  let reservation;
  try{reservation=await coordinator.begin(key);}catch{return {status:503,body:{error:'Coordinator unavailable'}};}
  if(reservation.kind==='cache'){
-  try{const value=JSON.parse(reservation.body);if(!validResult(value,q))throw Error('Invalid cache');return {status:200,body:{...value,cache_hit:true,fetched_at:new Date(reservation.fetchedAt).toISOString()}};}catch{return {status:503,body:{error:'Invalid cache'}};}
+  try{const value=JSON.parse(reservation.body);if(!validate(value,q))throw Error('Invalid cache');return {status:200,body:{...value,cache_hit:true,fetched_at:new Date(reservation.fetchedAt).toISOString()}};}catch{return {status:503,body:{error:'Invalid cache'}};}
  }
  if(reservation.kind==='blocked')return {status:429,body:{error:'SEC request budget unavailable',reason:reservation.reason,retry_at:reservation.retryAt??null}};
  if(reservation.kind!=='reserved'||typeof reservation.id!=='string')return {status:503,body:{error:'Invalid coordinator reservation'}};
@@ -50,8 +51,8 @@ export async function retrieve(coordinator,q,agent,deps){
  try{
   control=deps.controller();
   timer=deps.startTimer(()=>control.abort(),TIMEOUT_MS);
-  const url='https://data.sec.gov/api/xbrl/companyfacts/CIK'+q.cik+'.json';
-  response=await deps.fetch(url,{method:'GET',redirect:'manual',signal:control.signal,headers:{'User-Agent':agent,'Accept':'application/json','Cache-Control':'no-cache'},cache:'no-store'});
+  const url=spec?.url??('https://data.sec.gov/api/xbrl/companyfacts/CIK'+q.cik+'.json');
+  response=await deps.fetch(url,{method:'GET',redirect:'manual',signal:control.signal,headers:{'User-Agent':agent,'Accept':spec?.accept??'application/json','Cache-Control':'no-cache'},cache:'no-store'});
   status=response.status;
   if(!Number.isInteger(status)||status<100||status>599){status=null;throw Error('Invalid status');}
   retryAfter=response.headers.get('retry-after');
@@ -59,10 +60,11 @@ export async function retrieve(coordinator,q,agent,deps){
    control.abort();
    result={status:status===403||status===429?429:502,body:{error:'SEC did not return data',upstream_status:status}};
   }else{
-   if(!/^application\/(?:json|[^;\s]+\+json)(?:\s*;|$)/i.test(response.headers.get('content-type')||''))throw Error('Unexpected response type');
-   const payload=JSON.parse(await readLimited(response,deps.decoder));
-   const value=deps.parse(payload,q);
-   if(!validResult(value,q))throw Error('Invalid parsed data');
+   const mime=response.headers.get('content-type')||'';
+   if(!(spec?.mime??/^application\/(?:json|[^;\s]+\+json)(?:\s*;|$)/i).test(mime))throw Error('Unexpected response type');
+   const raw=await readLimited(response,deps.decoder);
+   const value=spec?spec.parse(raw,q):deps.parse(JSON.parse(raw),q);
+   if(!validate(value,q))throw Error('Invalid parsed data');
    cache=JSON.stringify(value);
    result={status:200,body:{...value,cache_hit:false}};
   }

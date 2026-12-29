@@ -1,5 +1,6 @@
 import {OAuthProvider} from '@cloudflare/workers-oauth-provider';
 import worker from './worker.mjs';
+import {toolPaths} from './mcp-protocol.mjs';
 import {handleMcp,validOrigin} from './mcp-http.mjs';
 import {readLimited} from './sec-fetch.mjs';
 import {ORIGIN,CLIENT,REDIRECT,SCOPE,RESOURCE,keyFormat,ready,allowedClient,allowedScopes,trustedToken,consentPage} from './owner-policy.mjs';
@@ -57,7 +58,7 @@ const apiHandler={async fetch(request,env,ctx){
  if(!trustedToken(ctx))return local('Unauthorized',403);
  if(!validOrigin(request))return local('Forbidden origin',403);
  return handleMcp(request,async(name,args)=>{
-  const u=new URL(name==='sec_gateway_status'?'/status':'/financials',ORIGIN);
+  const u=new URL(toolPaths[name],ORIGIN);
   for(const [k,v] of Object.entries(args))u.searchParams.set(k,v);
   const r=await worker.fetch(new Request(u,{headers:{authorization:'Bearer '+env.MCP_API_KEY}}),env);
   return {status:r.status,body:await r.json()};
@@ -76,7 +77,7 @@ export default {async fetch(request,env,ctx){
   const r=await worker.fetch(request,env);if(!r.ok)return r;
   return Response.json({...await r.json(),oauth_mode:'owner-login',oauth_ready:ready(env)},{headers:{'cache-control':'no-store'}});
  }
- if(p==='/status'||p==='/financials')return worker.fetch(request,env);
+ if(['/status','/financials','/filings','/nport'].includes(p))return worker.fetch(request,env);
  if(p==='/mcp'&&!validOrigin(request))return local('Forbidden origin',403);
  if(!ready(env))return local('OAuth configuration pending',503);
  // Only official CIMD client accepted. No public dynamic registration endpoint.

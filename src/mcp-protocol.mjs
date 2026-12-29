@@ -1,3 +1,5 @@
+import {FORMS,filingQuery} from './sec-filings.mjs';
+export const toolPaths=Object.freeze({sec_gateway_status:'/status',sec_annual_financials:'/financials',sec_recent_filings:'/filings',sec_nport_summary:'/nport'});
 // Stateless legacy Streamable HTTP JSON-RPC subset; no OAuth or direct SEC calls here.
 const versions=["2025-11-25","2025-06-18","2025-03-26"];
 const toolsList=[
@@ -52,6 +54,7 @@ const toolsList=[
       "openWorldHint": true
     }
   }
+  ,...['sec_recent_filings','sec_nport_summary'].map(name=>({name,description:name==='sec_recent_filings'?'Discover bounded recent SEC filing records by filer CIK and exact form (not a historical archive). Verify series for fund trusts.':'Analyze a specified public N-PORT XML filing identified by registrant CIK and accession. Returns series identity, NAV, direct holdings and separate disclosed USD futures notional; other derivatives are not aggregated. One uncached SEC request.',inputSchema:{type:'object',properties:{cik:{type:'string',pattern:'^[0-9]{1,10}$'},...(name==='sec_recent_filings'?{form:{type:'string',enum:FORMS}}:{accession:{type:'string',pattern:'^[0-9]{10}-[0-9]{2}-[0-9]{6}$'}}),limit:{type:'string',pattern:'^(?:[1-9]|[12][0-9]|30)$',description:'Number of records or top rows, 1–30 as a string'}},required:['cik',name==='sec_recent_filings'?'form':'accession','limit'],additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:true}}))
 ];
 function object(v){return v!==null&&typeof v==='object'&&!Array.isArray(v);}
 
@@ -60,6 +63,7 @@ function date(v){return typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Numb
 function argsValid(name,a,now){
  if(!object(a))return false;
  if(name==='sec_gateway_status')return Object.keys(a).length===0;
+ if(name==='sec_recent_filings'||name==='sec_nport_summary'){try{if(!Object.values(a).every(v=>typeof v==='string'))return false;filingQuery(toolPaths[name],new URLSearchParams(a));return true;}catch{return false;}}
  return name==='sec_annual_financials'&&Object.keys(a).length===3&&['cik','period_end','as_of'].every(k=>Object.prototype.hasOwnProperty.call(a,k))&&typeof a.cik==='string'&&/^\d{1,10}$/.test(a.cik)&&!/^0+$/.test(a.cik)&&date(a.period_end)&&date(a.as_of)&&a.period_end<=a.as_of&&a.as_of<=new Date(now).toISOString().slice(0,10);
 }
 
@@ -83,7 +87,7 @@ export async function dispatch(msg,invoke,now=Date.now()){
  switch(msg.method){
  case 'initialize':
   if(typeof p.protocolVersion!=='string'||!object(p.capabilities)||!object(p.clientInfo)||typeof p.clientInfo.name!=='string'||typeof p.clientInfo.version!=='string')return error(id,-32602,'Invalid initialize parameters');
-  return result(id,{protocolVersion:versions.includes(p.protocolVersion)?p.protocolVersion:versions[0],capabilities:{tools:{listChanged:false}},serverInfo:{name:'beyond-the-ticker-sec',version:'0.10.0'},instructions:'Read-only SEC financial research. Use exact fiscal year end and SEC CIK. Missing figures are not zero. Respect rate limit and disabled responses; do not automatically retry.'});
+  return result(id,{protocolVersion:versions.includes(p.protocolVersion)?p.protocolVersion:versions[0],capabilities:{tools:{listChanged:false}},serverInfo:{name:'beyond-the-ticker-sec',version:'0.11.0'},instructions:'Read-only SEC financial research. Use exact fiscal year end and SEC CIK. Missing figures are not zero. Respect rate limit and disabled responses; do not automatically retry.'});
  case 'ping':return result(id,{});
  case 'tools/list':
   if(p.cursor!==undefined)return error(id,-32602,'No additional pages');
