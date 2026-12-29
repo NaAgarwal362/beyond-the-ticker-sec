@@ -7,7 +7,7 @@ export {SecCoordinator} from './durable-object.mjs';
 export {LoginLimiter} from './login-limiter.mjs';
 function protect(h){h.set('cache-control','no-store');h.set('referrer-policy','no-referrer');h.set('x-content-type-options','nosniff');h.set('x-frame-options','DENY');h.set('content-security-policy',"default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");return h;}
 function local(msg,status=400){return new Response(msg,{status,headers:protect(new Headers({'content-type':'text/plain; charset=utf-8'}))});}
-function redirect(headers,target){const u=new URL(target);if(u.origin!=='https://chatgpt.com'||u.pathname!=='/connector_platform_oauth_redirect'||u.hash||u.username||u.password)return local('Unexpected callback');headers.set('location',target);return new Response(null,{status:302,headers:protect(headers)});}
+function redirect(headers,target){const u=new URL(target);if(u.origin!=='https://chatgpt.com'||u.pathname!=='/connector_platform_oauth_redirect'||u.hash||u.username||u.password)return local('Unexpected callback');headers.set('location',target);return new Response(null,{status:303,headers:protect(headers)});}
 async function matchKey(candidate,secret){
  if(!keyFormat(candidate)||!keyFormat(secret))return false;
  const enc=new TextEncoder(),key=await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);
@@ -27,6 +27,8 @@ async function authorize(request,env){
   // Keep Origin available on same-origin HTML form POSTs; never send referrers cross-origin.
   const headers=protect(consent.headers);
   headers.set('referrer-policy','same-origin');
+  // Chromium checks form-action against the redirect chain too. Allow only the registered callback.
+  headers.set('content-security-policy',`default-src 'none'; form-action 'self' ${REDIRECT}; frame-ancestors 'none'; base-uri 'none'`);
   return new Response(consentPage(details,consent.handle),{headers});
  }
  if(request.method!=='POST')return local('Method not allowed',405);
