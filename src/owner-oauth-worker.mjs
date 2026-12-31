@@ -1,5 +1,6 @@
 import {OAuthProvider} from '@cloudflare/workers-oauth-provider';
 import worker from './worker.mjs';
+import {PUBLIC_PATH,servePublicApple} from './public-demo.mjs';
 import {toolPaths} from './mcp-protocol.mjs';
 import {handleMcp,validOrigin} from './mcp-http.mjs';
 import {readLimited} from './sec-fetch.mjs';
@@ -73,6 +74,7 @@ const provider=new OAuthProvider({
 export default {async fetch(request,env,ctx){
  const u=new URL(request.url),p=u.pathname;
  if(u.origin!==ORIGIN)return local('Not found',404);
+ if(p===PUBLIC_PATH)return servePublicApple(request,env);
  if(p==='/health'){
   const r=await worker.fetch(request,env);if(!r.ok)return r;
   return Response.json({...await r.json(),oauth_mode:'owner-login',oauth_ready:ready(env)},{headers:{'cache-control':'no-store'}});
