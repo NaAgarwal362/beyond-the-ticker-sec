@@ -1,15 +1,20 @@
+import {INTERNAL_PATH,publicApple} from './public-demo.mjs';
 import {PersistentCoordinator} from './sec-coordinator.mjs';
 import {annualFinancials} from './sec-financials.mjs';
 import {enabled,parseQuery,retrieve} from './sec-fetch.mjs';
 import {filingQuery,filingURL,nportURL,filingSummary,nportSummary} from './sec-filings.mjs';
 export class SecCoordinator {
-  constructor(ctx,env) { this.coordinator = new PersistentCoordinator(ctx.storage); this.env=env; }
+  constructor(ctx,env) { this.coordinator = new PersistentCoordinator(ctx.storage); this.env=env; this.storage=ctx.storage; }
   async fetch(request) {
     const url=new URL(request.url);
     if(request.method!=='GET')return new Response(null,{status:404});
     const json=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'no-store'}});
     if(url.pathname==='/status'){
       try{return json(await this.coordinator.status());}catch{return json({error:'Coordinator unavailable'},503);}
+    }
+    if(url.pathname===INTERNAL_PATH){
+      if(url.search||!enabled(this.env))return json({error:'Public SEC demonstration disabled or invalid'},503);
+      const r=await publicApple(this.storage,req=>this.fetch(req));return json(r.body,r.status);
     }
     if(!['/financials','/filings','/nport'].includes(url.pathname))return new Response(null,{status:404});
     if(!enabled(this.env))return json({error:'Live SEC access disabled'},503);
